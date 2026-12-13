@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>إيجارات — اختبار النمط</title>
+<style>
+  :root { --ink:#251f21; --ink2:#585254; --hair:#eae9ea; --teal:#73a89a; --red:#ed313e; --sand:#f4efec; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--sand); font-family:'Noto Sans Arabic',system-ui,sans-serif; color:var(--ink); }
+  .app { max-width:520px; margin:0 auto; background:#fff; min-height:100vh; padding:20px 18px 40px; }
+  .topband { background:var(--ink); color:#fff; border-radius:12px; padding:16px; text-align:center; font-size:18px; font-weight:600; margin-bottom:18px; }
+  .card { border:1px solid var(--hair); border-radius:12px; padding:14px; margin-top:16px; }
+  .big { display:block; width:100%; text-align:center; padding:18px; border-radius:12px; font-size:18px; font-weight:600; margin-top:12px; border:0; font-family:inherit; cursor:pointer; }
+  .big.primary { background:var(--ink); color:#fff; }
+  .big.secondary { border:1px solid var(--hair); background:#fff; color:var(--ink); }
+  .muted { color:var(--ink2); font-size:13px; line-height:21px; }
+  .sum { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px; }
+  .sum div { border:1px solid var(--hair); border-radius:12px; padding:10px 12px; }
+  .sum .k { color:var(--ink2); font-size:12px; }
+  .sum .v { font-size:17px; font-weight:600; margin-top:2px; }
+  .v.teal { color:var(--teal); } .v.red { color:var(--red); }
+  .warn { border:1px solid #f0d9a8; background:#fff7e6; color:#7a5b12; border-radius:12px; padding:12px; margin-top:14px; font-size:13px; line-height:21px; }
+  table { width:100%; border-collapse:collapse; margin-top:8px; }
+  th,td { text-align:right; padding:7px 4px; border-bottom:1px solid var(--hair); font-size:13px; }
+  th { color:var(--ink2); font-weight:400; font-size:12px; border-bottom:1px solid var(--ink); }
+  .status { font-size:12px; color:var(--ink2); margin-top:10px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="topband">نظام إيجارات المحلات والشقق</div>
+
+  <div class="card">
+    <div class="muted">اختار نوع الدخول</div>
+    <button class="big primary" id="btn-rent">تسجيل الإيجارات</button>
+    <button class="big secondary" id="btn-rep">التقارير</button>
+    <div class="muted" style="margin-top:10px">التقارير: إجماليات الشهر، متاحة لأي حد معاه اللينك. التسجيل: تفاصيل الوحدات، لصاحب الحساب بس.</div>
+  </div>
+
+  <div id="out"></div>
+  <div class="status" id="status"></div>
+</div>
+
+<script>
+  var API = 'https://script.google.com/macros/s/AKfycbwI3VkUXjMFrfw_-Vw3OMJTRVOpH-bsyXC62W4oPTfvg45qv2vFxjrDPpunnbqezfX5/exec';
+  var out = document.getElementById('out');
+  var statusEl = document.getElementById('status');
+  var money = function (n) { return Number(n || 0).toLocaleString('en-US'); };
+
+  function call(body) {
+    return fetch(API, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(body),
+    }).then(function (r) { return r.json(); });
+  }
+
+  function showSummary(d) {
+    out.innerHTML = '<div class="card"><div class="muted">ديسمبر 2026</div>'
+      + '<div class="warn" style="margin-top:8px"><b>أرقام تجريبية للاختبار.</b> مش سجلاتك ومش بيانات حقيقية.</div>'
+      + '<div class="sum">'
+      + '<div><div class="k">المستحق</div><div class="v">' + money(d.due) + ' ج.م</div></div>'
+      + '<div><div class="k">اتحصّل</div><div class="v teal">' + money(d.collected) + ' ج.م</div></div>'
+      + '<div><div class="k">لسه</div><div class="v red">' + money(d.remaining) + ' ج.م</div></div>'
+      + '<div><div class="k">نسبة التحصيل</div><div class="v">' + d.pct + '%</div></div>'
+      + '</div><div class="muted" style="margin-top:10px">إجماليات الشهر بس. تفاصيل الوحدات والأسماء والتسجيل عند صاحب الحساب.</div></div>';
+  }
+
+  function showGate() {
+    out.innerHTML = '<div class="warn"><b>التسجيل لصاحب الحساب بس.</b><br>الصفحة طلبت من الخدمة بيانات الوحدات، والخدمة رفضت لأن الطلب مش من صاحب الحساب. مفيش أي بيانات وحدات اتبعتت للصفحة.</div>';
+  }
+
+  function showUnits(d) {
+    var rows = (d.units || []).map(function (u) {
+      return '<tr><td>' + u.n + '</td><td>' + u.t + '</td><td>' + money(u.r) + '</td><td>' + money(u.p) + '</td></tr>';
+    }).join('');
+    out.innerHTML = '<div class="card"><div class="warn" style="margin-top:0"><b>بيانات تجريبية للاختبار.</b> مش سجلاتك.</div><table><thead><tr><th>الوحدة</th><th>المستأجر</th><th>الإيجار</th><th>المدفوع</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+  }
+
+  document.getElementById('btn-rep').onclick = function () {
+    statusEl.textContent = 'بيطلب الإجماليات من الخدمة…';
+    call({ mode: 'summary' }).then(function (d) {
+      statusEl.textContent = 'ردت الخدمة: ' + (d.ok ? 'إجماليات الشهر' : 'رفض');
+      if (d.ok) showSummary(d); else out.innerHTML = '<div class="warn">الخدمة رفضت الطلب.</div>';
+    }).catch(function (e) { statusEl.textContent = 'فشل الاتصال: ' + e; });
+  };
+
+  document.getElementById('btn-rent').onclick = function () {
+    statusEl.textContent = 'بيطلب بيانات الوحدات من الخدمة…';
+    call({ mode: 'owner', key: '' }).then(function (d) {
+      if (d.ok) { statusEl.textContent = 'ردت الخدمة: بيانات الوحدات'; showUnits(d); }
+      else { statusEl.textContent = 'ردت الخدمة: ' + (d.error || 'رفض'); showGate(); }
+    }).catch(function (e) { statusEl.textContent = 'فشل الاتصال: ' + e; });
+  };
+</script>
+</body>
+</html>
