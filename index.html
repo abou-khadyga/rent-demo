@@ -262,8 +262,8 @@ app.addEventListener('click', function(e){
   if(t.dataset.pay){ state.modal=t.dataset.pay; render(); return; }
   if(t.dataset.phone){
     var up=(state.units||[]).filter(function(x){return x.id===t.dataset.phone;})[0]||{};
-    var val=document.getElementById('p-'+up.id);
-    var body={ id:up.id, tenant:up.tenant||'', phone:(val?val.value:''), rent:up.rent, dueDay:up.dueDay, status:up.status };
+    var pv=document.getElementById('p-'+up.id);
+    var body={ id:up.id, tenant:up.tenant||'', phone:(pv?pv.value:''), rent:up.rent, dueDay:up.dueDay, status:up.status };
     state.busy=true; state.msg=''; render();
     call({ op:'saveUnit', m:state.month, u:body }).then(function(d){
       state.busy=false;
