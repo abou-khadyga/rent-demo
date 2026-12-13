@@ -71,6 +71,16 @@ function waLink(u, amount){
   var txt='أهلاً '+nm+'، تذكير بإن إيجار شهر '+label(state.month)+' '+money(amount)+' جنيه حلّ موعده. شكراً.';
   return 'https://wa.me/'+ph+'?text='+encodeURIComponent(txt);
 }
+function contractLink(u){
+  var t = String(u.name||'').indexOf('محل')===0 ? 'shop' : 'flat';
+  return 'https://abou-khadyga.github.io/contract/?type='+t
+    + '&tenant='+encodeURIComponent(u.tenant||'')
+    + '&unit='+encodeURIComponent(u.name||'')
+    + '&building='+encodeURIComponent(u.building||'')
+    + '&rent='+(Number(u.rent)||0)
+    + '&day='+(Number(u.dueDay)||1)
+    + '&phone='+encodeURIComponent(u.phone||'');
+}
 function call(body){
   return fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)}).then(function(r){ return r.json(); });
 }
@@ -150,6 +160,7 @@ function unitCard(u){
     + '<div class="acts">'
     + (on?'<button class="btn primary" data-pay="'+esc(u.id)+'">تسجيل الدفع</button>':'')
     + '<button class="btn" data-phone="'+esc(u.id)+'">حفظ الرقم</button>'
+    + '<a class="btn" href="'+esc(contractLink(u))+'" target="_blank" rel="noopener noreferrer">عقد</a>'
     + (wa?'<a class="btn wa" href="'+esc(wa)+'" target="_blank" rel="noopener noreferrer">واتساب</a>':'')
     + '</div></div>';
 }
