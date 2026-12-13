@@ -174,26 +174,56 @@ function rent(){
   return '<div class="topband">تسجيل الإيجارات</div>' + back() + monthBar()
     + (state.busy ? '<div class="card"><div class="muted">بيحمّل…</div></div>' : (body || '<div class="card"><div class="muted">مفيش وحدات.</div></div>'));
 }
+function unitFields(u, pfx){
+  var on = u.status==='مأجورة';
+  return '<div class="field"><label>العمارة</label><input id="'+pfx+'-building" value="'+esc(u.building||'')+'"></div>'
+    + '<div class="field"><label>اسم الوحدة</label><input id="'+pfx+'-name" value="'+esc(u.name||'')+'"></div>'
+    + '<div class="field"><label>اسم المستأجر</label><input id="'+pfx+'-tenant" value="'+esc(u.tenant||'')+'"></div>'
+    + '<div class="field"><label>رقم التليفون</label><input id="'+pfx+'-phone" inputmode="tel" value="'+esc(u.phone||'')+'"></div>'
+    + '<div class="field"><label>الإيجار</label><input id="'+pfx+'-rent" inputmode="numeric" value="'+(Number(u.rent)||0)+'"></div>'
+    + '<div class="field"><label>يوم الاستحقاق</label><input id="'+pfx+'-due" inputmode="numeric" value="'+(Number(u.dueDay)||1)+'"></div>'
+    + '<div class="field"><label>حالة الوحدة</label><select id="'+pfx+'-status"><option'+(on?' selected':'')+'>مأجورة</option><option'+(!on?' selected':'')+'>فاضية</option></select></div>';
+}
 function editCard(u){
   var on = u.status==='مأجورة';
+  var parts = (state.open||'').split(':');
+  var openId = parts[0]||'', mode = parts[1]||'';
+  var isOpen = openId === u.id;
   var html = '<div class="card"><div class="row"><div><div style="font-weight:600">'+esc(u.name)+'</div>'
     + '<div class="muted">'+esc(u.building)+'</div></div>'
     + (on?'<span class="pill paid">مأجورة</span>':'<span class="pill">فاضية</span>')+'</div>';
-  if (state.open === u.id) {
-    html += '<div class="field"><label>اسم المستأجر</label><input id="e-tenant" value="'+esc(u.tenant||'')+'"></div>'
-      + '<div class="field"><label>رقم التليفون</label><input id="e-phone" inputmode="tel" value="'+esc(u.phone||'')+'"></div>'
-      + '<div class="field"><label>الإيجار</label><input id="e-rent" inputmode="numeric" value="'+(Number(u.rent)||0)+'"></div>'
-      + '<div class="field"><label>يوم الاستحقاق</label><input id="e-due" inputmode="numeric" value="'+(Number(u.dueDay)||1)+'"></div>'
-      + '<div class="field"><label>حالة الوحدة</label><select id="e-status"><option'+(on?' selected':'')+'>مأجورة</option><option'+(!on?' selected':'')+'>فاضية</option></select></div>'
-      + '<div class="acts"><button class="btn primary" data-save="'+esc(u.id)+'">حفظ</button><button class="btn" data-close="1">إلغاء</button></div>';
-  } else {
+  if (!isOpen) {
     html += '<div class="muted">'+esc(u.tenant||'من غير اسم')+(u.phone?' · '+esc(u.phone):'')+'</div>'
-      + '<div class="acts"><button class="btn" data-edit="'+esc(u.id)+'">تعديل</button></div>';
+      + '<div class="line"><span class="muted">الإيجار</span><b>'+money(u.rent)+' ج.م</b></div>'
+      + '<div class="acts">'
+      + '<button class="btn" data-edit="'+esc(u.id)+'">تعديل</button>'
+      + '<button class="btn" data-new="'+esc(u.id)+'">تأجير لواحد جديد</button>'
+      + (on?'<button class="btn" data-vacate="'+esc(u.id)+'">تفضي الوحدة</button>':'')
+      + '<a class="btn" href="'+esc(contractLink(u))+'" target="_blank" rel="noopener noreferrer">عقد</a>'
+      + '</div>';
+  } else if (mode==='new') {
+    html += '<div class="field"><label>اسم المستأجر الجديد</label><input id="n-tenant" value=""></div>'
+      + '<div class="field"><label>رقم التليفون</label><input id="n-phone" inputmode="tel" value=""></div>'
+      + '<div class="field"><label>الإيجار</label><input id="n-rent" inputmode="numeric" value="'+(Number(u.rent)||0)+'"></div>'
+      + '<div class="field"><label>يوم الاستحقاق</label><input id="n-due" inputmode="numeric" value="'+(Number(u.dueDay)||1)+'"></div>'
+      + '<div class="acts"><button class="btn primary" data-save="'+esc(u.id)+'" data-mode="new">تأجير</button>'
+      + '<button class="btn" data-close="1">إلغاء</button></div>';
+  } else {
+    html += unitFields(u,'e') + '<div class="acts"><button class="btn primary" data-save="'+esc(u.id)+'">حفظ</button>'
+      + '<button class="btn" data-close="1">إلغاء</button></div>';
   }
   return html+'</div>';
 }
 function edit(){
   var us = state.units || [], body='';
+  if (state.adding) {
+    body += '<div class="card"><div class="row"><b>وحدة جديدة</b></div>'
+      + unitFields({status:'فاضية'},'a')
+      + '<div class="acts"><button class="btn primary" data-addsave="1">إضافة الوحدة</button>'
+      + '<button class="btn" data-close="1">إلغاء</button></div></div>';
+  } else {
+    body += '<div class="acts" style="margin-top:12px"><button class="btn primary" data-add="1">+ إضافة وحدة</button></div>';
+  }
   us.forEach(function(u){ body += editCard(u); });
   return '<div class="topband">تعديل الوحدات</div>' + back()
     + (state.busy ? '<div class="card"><div class="muted">بيحمّل…</div></div>' : body)
@@ -209,6 +239,7 @@ function modal(){
     + '<div class="acts"><button class="btn primary" data-saved="1">حفظ</button><button class="btn" data-close="1">إلغاء</button></div>'
     + '</div></div>';
 }
+function val(id){ var e=document.getElementById(id); return e ? e.value : ''; }
 function render(){
   var html;
   if(state.view==='home') html=home();
@@ -220,7 +251,7 @@ function render(){
     + (state.err?'<div class="card" style="border-color:var(--red);color:var(--red)">'+esc(state.err)+'</div>':'');
 }
 app.addEventListener('click', function(e){
-  var t=e.target.closest('[data-act],[data-pay],[data-saved],[data-close],[data-edit],[data-save]');
+  var t=e.target.closest('[data-act],[data-pay],[data-saved],[data-close],[data-edit],[data-save],[data-add],[data-addsave],[data-new],[data-vacate]');
   if(!t) return;
   if(t.dataset.act==='rent'){ state.view='rent'; state.msg=''; load(); return; }
   if(t.dataset.act==='reports'){ state.view='reports'; state.msg=''; load(); return; }
@@ -241,7 +272,7 @@ app.addEventListener('click', function(e){
     }).catch(function(){ state.busy=false; state.err='حفظ الرقم فشل'; render(); });
     return;
   }
-  if(t.dataset.close){ state.modal=null; state.open=null; render(); return; }
+  if(t.dataset.close){ state.modal=null; state.open=null; state.adding=false; render(); return; }
   if(t.dataset.edit){ state.open=t.dataset.edit; render(); return; }
   if(t.dataset.saved){
     var u=(state.units||[]).filter(function(x){return x.id===state.modal;})[0]||{};
@@ -253,10 +284,36 @@ app.addEventListener('click', function(e){
       state.units=d.units||[]; state.msg='اتسجلت الدفعة.'; render();
     }).catch(function(){ state.busy=false; state.err='الحفظ فشل'; render(); });
   }
+  if(t.dataset.add){ state.adding=true; state.open=null; render(); return; }
+  if(t.dataset.new){ state.open=t.dataset.new+':new'; render(); return; }
+  if(t.dataset.vacate){
+    var uv=(state.units||[]).filter(function(x){return x.id===t.dataset.vacate;})[0]||{};
+    var bv={ id:uv.id, building:uv.building, name:uv.name, tenant:'', phone:'', rent:uv.rent, dueDay:uv.dueDay, status:'فاضية' };
+    state.busy=true; state.msg=''; render();
+    call({ op:'saveUnit', m:state.month, u:bv }).then(function(d){
+      state.busy=false;
+      if(!d||!d.ok){ state.err='فشل'; render(); return; }
+      state.units=d.units||state.units; state.msg='الوحدة بقت فاضية. الدفعات القديمة زي ما هي.'; render();
+    }).catch(function(){ state.busy=false; state.err='فشل'; render(); });
+    return;
+  }
+  if(t.dataset.addsave){
+    var av={ building:val('a-building'), name:val('a-name'), tenant:val('a-tenant'), phone:val('a-phone'), rent:val('a-rent'), dueDay:val('a-due'), status:val('a-status') };
+    if(!av.name){ state.err='اكتب اسم الوحدة'; render(); return; }
+    state.busy=true; state.msg=''; render();
+    call({ op:'saveUnit', m:state.month, u:av }).then(function(d){
+      state.busy=false; state.adding=false;
+      if(!d||!d.ok){ state.err='الإضافة فشلت'; render(); return; }
+      state.units=d.units||state.units; state.msg='اتضافت الوحدة.'; render();
+    }).catch(function(){ state.busy=false; state.err='الإضافة فشلت'; render(); });
+    return;
+  }
   if(t.dataset.save){
     var u2=(state.units||[]).filter(function(x){return x.id===t.dataset.save;})[0]||{};
-    var body={ id:u2.id, tenant:document.getElementById('e-tenant').value, phone:document.getElementById('e-phone').value,
-      rent:document.getElementById('e-rent').value, dueDay:document.getElementById('e-due').value, status:document.getElementById('e-status').value };
+    var isNew = t.dataset.mode==='new';
+    var body = isNew
+      ? { id:u2.id, building:u2.building, name:u2.name, tenant:val('n-tenant'), phone:val('n-phone'), rent:val('n-rent'), dueDay:val('n-due'), status:'مأجورة' }
+      : { id:u2.id, building:val('e-building'), name:val('e-name'), tenant:val('e-tenant'), phone:val('e-phone'), rent:val('e-rent'), dueDay:val('e-due'), status:val('e-status') };
     state.busy=true; state.msg=''; render();
     call({ op:'saveUnit', m:state.month, u:body }).then(function(d){
       state.busy=false; state.open=null;
