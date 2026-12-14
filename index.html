@@ -97,7 +97,15 @@ function writeHandoff(u){
     localStorage.setItem(HANDOFF_KEY, JSON.stringify(handoffPayload(u)));
   }catch(e){}
 }
+var KEY=(function(){try{return localStorage.getItem('abo_rent_key')||''}catch(e){return ''}})();
+function setKey(v){KEY=String(v||'').trim();try{if(KEY)localStorage.setItem('abo_rent_key',KEY);else localStorage.removeItem('abo_rent_key');}catch(e){}}
+function askKey(){
+  var v=window.prompt('مفتاح الحماية (بيتكتب مرة واحدة على جهازك):','');
+  if(v===null) return false;
+  setKey(v); if(KEY){ load(); } else { render(); } return !!KEY;
+}
 function call(body){
+  body.k=KEY;
   return fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)}).then(function(r){ return r.json(); });
 }
 function load(){
@@ -241,6 +249,7 @@ function uploadIdImage(unitId, tenantName){
   state.busy=true; state.err=''; render();
   call({ op:'saveIdImage', u:{ id:unitId, tenant:tenantName||'' }, img:String(p).split(',')[1]||p, mime:'image/jpeg' }).then(function(d){
     state.busy=false; state.pendingImg=null;
+    if(d&&d.e==='locked'){ setKey(''); if(askKey()){ uploadIdImage(unitId, tenantName); } else { state.pendingImg=null; state.err='الصورة محمية — اكتب المفتاح الأول'; render(); } return; }
     if(!d||!d.ok){ state.err='صورة البطاقة مش اتحفظت'+(d&&d.e?' ('+d.e+')':''); render(); return; }
     (state.units||[]).forEach(function(x){ if(String(x.id)===String(unitId)){ x.idImg=1; x.idImgAt=d.at||''; } });
     state.msg='صورة البطاقة اتحفظت.';
@@ -261,8 +270,10 @@ function unitFields(u, pfx){
     + '<div class="two"><div class="field"><label>بداية الإيجار</label><input type="date" id="'+pfx+'-leaseFrom" value="'+esc(u.leaseFrom||'')+'"></div>'
     + '<div class="field"><label>نهاية الإيجار</label><input type="date" id="'+pfx+'-leaseTo" value="'+esc(u.leaseTo||'')+'"></div></div>'
     + '<div class="field"><label>المدة</label><div class="muted" id="'+pfx+'-dur">'+esc(durText(u.leaseFrom,u.leaseTo))+'</div></div>'
-    + '<div class="field"><label>الرقم القومي</label><input id="'+pfx+'-nid" inputmode="numeric" maxlength="14" value="'+esc(u.nationalId||'')+'"></div>'
-    + '<div class="field"><label>صورة بطاقة الرقم القومي</label><input type="file" accept="image/*" capture="environment" id="'+pfx+'-idimg"><div class="muted" id="'+pfx+'-idstate">'+imgLine+'</div><div id="'+pfx+'-idprev"></div></div>'
+    + (KEY
+      ? ('<div class="field"><label>الرقم القومي</label><input id="'+pfx+'-nid" inputmode="numeric" maxlength="14" value="'+esc(u.nationalId||'')+'"></div>'
+        + '<div class="field"><label>صورة بطاقة الرقم القومي</label><input type="file" accept="image/*" capture="environment" id="'+pfx+'-idimg"><div class="muted" id="'+pfx+'-idstate">'+imgLine+'</div><div id="'+pfx+'-idprev"></div></div>')
+      : ('<div class="field"><label>بيانات البطاقة (محمية)</label><div class="muted">الرقم القومي وصورة البطاقة مقفولين. <button class="btn" data-askkey="1">فتح بمفتاح</button></div></div>'))
     + '<div class="field"><label>حالة الوحدة</label><select id="'+pfx+'-status"><option'+(on?' selected':'')+'>مأجورة</option><option'+(!on?' selected':'')+'>فاضية</option></select></div>';
 }
 function editCard(u){
@@ -294,8 +305,10 @@ function editCard(u){
       + '<div class="two"><div class="field"><label>بداية الإيجار</label><input type="date" id="n-leaseFrom" value=""></div>'
       + '<div class="field"><label>نهاية الإيجار</label><input type="date" id="n-leaseTo" value=""></div></div>'
       + '<div class="field"><label>المدة</label><div class="muted" id="n-dur">—</div></div>'
-      + '<div class="field"><label>الرقم القومي</label><input id="n-nid" inputmode="numeric" maxlength="14" value=""></div>'
-      + '<div class="field"><label>صورة بطاقة الرقم القومي</label><input type="file" accept="image/*" capture="environment" id="n-idimg"><div class="muted" id="n-idstate">هتتحفظ مع الحفظ</div><div id="n-idprev"></div></div>'
+      + (KEY
+        ? ('<div class="field"><label>الرقم القومي</label><input id="n-nid" inputmode="numeric" maxlength="14" value=""></div>'
+          + '<div class="field"><label>صورة بطاقة الرقم القومي</label><input type="file" accept="image/*" capture="environment" id="n-idimg"><div class="muted" id="n-idstate">هتتحفظ مع الحفظ</div><div id="n-idprev"></div></div>')
+        : ('<div class="field"><label>بيانات البطاقة (محمية)</label><div class="muted">مقفولة. <button class="btn" data-askkey="1">فتح بمفتاح</button></div></div>'))
       + '<div class="acts"><button class="btn primary" data-save="'+esc(u.id)+'" data-mode="new">تأجير</button>'
       + '<button class="btn" data-close="1">إلغاء</button></div>';
   } else {
@@ -367,7 +380,7 @@ app.addEventListener('change', function(e){
   });
 });
 app.addEventListener('click', function(e){
-  var t=e.target.closest('[data-act],[data-pay],[data-saved],[data-close],[data-edit],[data-save],[data-add],[data-addsave],[data-new],[data-vacate],[data-contract],[data-showimg],[data-hideimg]');
+  var t=e.target.closest('[data-act],[data-pay],[data-saved],[data-close],[data-edit],[data-save],[data-add],[data-addsave],[data-new],[data-vacate],[data-contract],[data-showimg],[data-hideimg],[data-askkey]');
   if(!t) return;
   if(t.dataset.act==='rent'){ state.view='rent'; state.msg=''; load(); return; }
   if(t.dataset.act==='reports'){ state.view='reports'; state.msg=''; load(); return; }
@@ -392,6 +405,7 @@ app.addEventListener('click', function(e){
     }).catch(function(){ state.busy=false; state.err='حفظ الرقم فشل'; render(); });
     return;
   }
+  if(t.dataset.askkey){ askKey(); return; }
   if(t.dataset.showimg){
     var sid=t.dataset.showimg;
     state.err='';
@@ -463,3 +477,4 @@ load();
 </script>
 </body>
 </html>
+
