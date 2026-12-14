@@ -49,7 +49,7 @@
 <script>
 var API = 'https://script.google.com/macros/s/AKfycbzuII5pUJfxtS5ma9YCGlIAGXEswqr_67kcf2z7D81RI0wpztY7d_gShpXICu3sG0i_Nw/exec';
 var MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
-var state = { view:'home', month:'2026-12', summary:null, units:null, modal:null, busy:false, err:'', msg:'', open:null, pendingImg:null };
+var state = { view:'home', month:'2026-12', summary:null, units:null, modal:null, busy:false, err:'', msg:'', open:null, pendingImg:null, imgView:null };
 var app = document.getElementById('app');
 var BACKLINK = '<a class="backlink" href="https://abou-khadyga.github.io/">→ رجوع لكل الأدوات</a>';
 
@@ -239,18 +239,18 @@ function uploadIdImage(unitId, tenantName){
   var p=state.pendingImg;
   if(!p){ render(); return; }
   state.busy=true; state.err=''; render();
-  call({ op:'saveIdImage', u:{ id:unitId, tenant:tenantName||'' }, img:p, mime:'image/jpeg' }).then(function(d){
+  call({ op:'saveIdImage', u:{ id:unitId, tenant:tenantName||'' }, img:String(p).split(',')[1]||p, mime:'image/jpeg' }).then(function(d){
     state.busy=false; state.pendingImg=null;
     if(!d||!d.ok){ state.err='صورة البطاقة مش اتحفظت'+(d&&d.e?' ('+d.e+')':''); render(); return; }
-    (state.units||[]).forEach(function(x){ if(String(x.id)===String(unitId)){ x.idImg=1; x.idImgLink=d.link||''; x.idImgAt=d.at||''; } });
-    state.msg='صورة البطاقة اتحفظت في درايف (لينك خاص بيك).';
+    (state.units||[]).forEach(function(x){ if(String(x.id)===String(unitId)){ x.idImg=1; x.idImgAt=d.at||''; } });
+    state.msg='صورة البطاقة اتحفظت.';
     render();
   }).catch(function(){ state.busy=false; state.err='صورة البطاقة مش اتحفظت'; render(); });
 }
 function unitFields(u, pfx){
   var on = u.status==='مأجورة';
   var imgLine = u.idImg
-    ? ('محفوظة'+(u.idImgAt?' · '+esc(u.idImgAt):'')+(u.idImgLink?' — <a href="'+esc(u.idImgLink)+'" target="_blank" rel="noopener noreferrer">فتح الصورة</a>':''))
+    ? ('محفوظة'+(u.idImgAt?' · '+esc(u.idImgAt):'')+(u.id?' — <button class="btn" data-showimg="'+esc(u.id)+'">عرض الصورة</button>':''))
     : 'مفيش صورة محفوظة';
   return '<div class="field"><label>العمارة</label><input id="'+pfx+'-building" value="'+esc(u.building||'')+'"></div>'
     + '<div class="field"><label>اسم الوحدة</label><input id="'+pfx+'-name" value="'+esc(u.name||'')+'"></div>'
@@ -338,7 +338,8 @@ function render(){
   else html=rent();
   app.innerHTML = BACKLINK + html + modal()
     + (state.msg?'<div class="card"><div class="muted" style="color:var(--teal)">'+esc(state.msg)+'</div></div>':'')
-    + (state.err?'<div class="card" style="border-color:var(--red);color:var(--red)">'+esc(state.err)+'</div>':'');
+    + (state.err?'<div class="card" style="border-color:var(--red);color:var(--red)">'+esc(state.err)+'</div>':'')
+    + (state.imgView?'<div class="sheet" data-hideimg="1"><div class="panel"><h3>صورة بطاقة الرقم القومي</h3><img src="'+state.imgView+'" style="width:100%;border-radius:10px;margin-top:8px"><div class="acts"><button class="btn primary" data-hideimg="1">إغلاق</button></div></div></div>':'');
 }
 app.addEventListener('auxclick', handoffFromEvent);
 app.addEventListener('contextmenu', handoffFromEvent);
@@ -366,7 +367,7 @@ app.addEventListener('change', function(e){
   });
 });
 app.addEventListener('click', function(e){
-  var t=e.target.closest('[data-act],[data-pay],[data-saved],[data-close],[data-edit],[data-save],[data-add],[data-addsave],[data-new],[data-vacate],[data-contract]');
+  var t=e.target.closest('[data-act],[data-pay],[data-saved],[data-close],[data-edit],[data-save],[data-add],[data-addsave],[data-new],[data-vacate],[data-contract],[data-showimg],[data-hideimg]');
   if(!t) return;
   if(t.dataset.act==='rent'){ state.view='rent'; state.msg=''; load(); return; }
   if(t.dataset.act==='reports'){ state.view='reports'; state.msg=''; load(); return; }
@@ -391,6 +392,16 @@ app.addEventListener('click', function(e){
     }).catch(function(){ state.busy=false; state.err='حفظ الرقم فشل'; render(); });
     return;
   }
+  if(t.dataset.showimg){
+    var sid=t.dataset.showimg;
+    state.err='';
+    call({ op:'getIdImage', u:{ id:sid } }).then(function(d){
+      if(!d||!d.ok){ state.err='مفيش صورة محفوظة للوحدة دي'; render(); return; }
+      state.imgView=d.data; render();
+    }).catch(function(){ state.err='الصورة مش اتقريت'; render(); });
+    return;
+  }
+  if(t.dataset.hideimg){ state.imgView=null; render(); return; }
   if(t.dataset.close){ state.modal=null; state.open=null; state.adding=false; state.pendingImg=null; render(); return; }
   if(t.dataset.edit){ state.open=t.dataset.edit; state.pendingImg=null; render(); return; }
   if(t.dataset.saved){
