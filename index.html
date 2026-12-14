@@ -8,6 +8,7 @@
   :root { --ink:#251f21; --ink2:#585254; --hair:#eae9ea; --teal:#73a89a; --red:#ed313e; --sand:#f4efec; --wa:#25a35a; }
   * { box-sizing:border-box; }
   body { margin:0; background:var(--sand); font-family:'Noto Sans Arabic',system-ui,sans-serif; color:var(--ink); }
+  .backlink{display:inline-block;margin:0 0 12px;padding:7px 13px;border:1px solid var(--hair);border-radius:999px;background:#fff;color:var(--ink2);text-decoration:none;font-size:13px;font-weight:600}
   .app { max-width:520px; margin:0 auto; background:#fff; min-height:100vh; padding:20px 18px 40px; }
   .topband { background:var(--ink); color:#fff; border-radius:12px; padding:16px; text-align:center; font-size:18px; font-weight:600; margin-bottom:14px; }
   .card { border:1px solid var(--hair); border-radius:12px; padding:14px; margin-top:14px; }
@@ -49,6 +50,7 @@ var API = 'https://script.google.com/macros/s/AKfycbzuII5pUJfxtS5ma9YCGlIAGXEswq
 var MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 var state = { view:'home', month:'2026-12', summary:null, units:null, modal:null, busy:false, err:'', msg:'', open:null };
 var app = document.getElementById('app');
+var BACKLINK = '<a class="backlink" href="https://abou-khadyga.github.io/">→ رجوع لكل الأدوات</a>';
 
 function money(n){ return Number(n||0).toLocaleString('en-US'); }
 function pad(n){ return (n<10?'0':'')+n; }
@@ -71,15 +73,27 @@ function waLink(u, amount){
   var txt='أهلاً '+nm+'، تذكير بإن إيجار شهر '+label(state.month)+' '+money(amount)+' جنيه حلّ موعده. شكراً.';
   return 'https://wa.me/'+ph+'?text='+encodeURIComponent(txt);
 }
-function contractLink(u){
-  var t = String(u.name||'').indexOf('محل')===0 ? 'shop' : 'flat';
-  return 'https://abou-khadyga.github.io/contract/?type='+t
-    + '&tenant='+encodeURIComponent(u.tenant||'')
-    + '&unit='+encodeURIComponent(u.name||'')
-    + '&building='+encodeURIComponent(u.building||'')
-    + '&rent='+(Number(u.rent)||0)
-    + '&day='+(Number(u.dueDay)||1)
-    + '&phone='+encodeURIComponent(u.phone||'');
+var HANDOFF_KEY='abo_lease_handoff';
+var CONTRACT_URL='https://abou-khadyga.github.io/contract/';
+function handoffPayload(u){
+  return { v:1, ts:Date.now(),
+    type: String(u.name||'').indexOf('محل')===0 ? 'shop' : 'flat',
+    tenant: u.tenant||'', unit: u.name||'', building: u.building||'',
+    rent: Number(u.rent)||0, day: Number(u.dueDay)||1, phone: u.phone||'' };
+}
+function unitById(id){
+  return (state.units||[]).filter(function(x){ return String(x.id)===String(id); })[0]||{};
+}
+function handoffFromEvent(e){
+  var a=e.target&&e.target.closest?e.target.closest('[data-contract]'):null;
+  if(!a) return;
+  writeHandoff(unitById(a.dataset.contract));
+}
+function writeHandoff(u){
+  try{
+    localStorage.removeItem(HANDOFF_KEY);
+    localStorage.setItem(HANDOFF_KEY, JSON.stringify(handoffPayload(u)));
+  }catch(e){}
 }
 function call(body){
   return fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)}).then(function(r){ return r.json(); });
@@ -160,7 +174,7 @@ function unitCard(u){
     + '<div class="acts">'
     + (on?'<button class="btn primary" data-pay="'+esc(u.id)+'">تسجيل الدفع</button>':'')
     + '<button class="btn" data-phone="'+esc(u.id)+'">حفظ الرقم</button>'
-    + '<a class="btn" href="'+esc(contractLink(u))+'" target="_blank" rel="noopener noreferrer">عقد</a>'
+    + '<a class="btn" href="'+CONTRACT_URL+'" data-contract="'+esc(u.id)+'" target="_blank" rel="noopener noreferrer">عقد</a>'
     + (wa?'<a class="btn wa" href="'+esc(wa)+'" target="_blank" rel="noopener noreferrer">واتساب</a>':'')
     + '</div></div>';
 }
@@ -199,7 +213,7 @@ function editCard(u){
       + '<button class="btn" data-edit="'+esc(u.id)+'">تعديل</button>'
       + '<button class="btn" data-new="'+esc(u.id)+'">تأجير لواحد جديد</button>'
       + (on?'<button class="btn" data-vacate="'+esc(u.id)+'">تفضي الوحدة</button>':'')
-      + '<a class="btn" href="'+esc(contractLink(u))+'" target="_blank" rel="noopener noreferrer">عقد</a>'
+      + '<a class="btn" href="'+CONTRACT_URL+'" data-contract="'+esc(u.id)+'" target="_blank" rel="noopener noreferrer">عقد</a>'
       + '</div>';
   } else if (mode==='new') {
     html += '<div class="field"><label>اسم المستأجر الجديد</label><input id="n-tenant" value=""></div>'
@@ -246,12 +260,14 @@ function render(){
   else if(state.view==='reports') html=reports();
   else if(state.view==='edit') html=edit();
   else html=rent();
-  app.innerHTML = html + modal()
+  app.innerHTML = BACKLINK + html + modal()
     + (state.msg?'<div class="card"><div class="muted" style="color:var(--teal)">'+esc(state.msg)+'</div></div>':'')
     + (state.err?'<div class="card" style="border-color:var(--red);color:var(--red)">'+esc(state.err)+'</div>':'');
 }
+app.addEventListener('auxclick', handoffFromEvent);
+app.addEventListener('contextmenu', handoffFromEvent);
 app.addEventListener('click', function(e){
-  var t=e.target.closest('[data-act],[data-pay],[data-saved],[data-close],[data-edit],[data-save],[data-add],[data-addsave],[data-new],[data-vacate]');
+  var t=e.target.closest('[data-act],[data-pay],[data-saved],[data-close],[data-edit],[data-save],[data-add],[data-addsave],[data-new],[data-vacate],[data-contract]');
   if(!t) return;
   if(t.dataset.act==='rent'){ state.view='rent'; state.msg=''; load(); return; }
   if(t.dataset.act==='reports'){ state.view='reports'; state.msg=''; load(); return; }
@@ -259,6 +275,10 @@ app.addEventListener('click', function(e){
   if(t.dataset.act==='home'){ state.view='home'; state.msg=''; render(); return; }
   if(t.dataset.act==='prev'){ state.month=shift(state.month,-1); load(); return; }
   if(t.dataset.act==='next'){ state.month=shift(state.month,1); load(); return; }
+  if(t.dataset.contract){
+    writeHandoff(unitById(t.dataset.contract));
+    return;
+  }
   if(t.dataset.pay){ state.modal=t.dataset.pay; render(); return; }
   if(t.dataset.phone){
     var up=(state.units||[]).filter(function(x){return x.id===t.dataset.phone;})[0]||{};
