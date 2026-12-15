@@ -449,7 +449,7 @@ app.addEventListener('change', function(e){
   });
 });
 app.addEventListener('click', function(e){
-  var t=e.target.closest('[data-act],[data-pay],[data-saved],[data-close],[data-edit],[data-save],[data-add],[data-addsave],[data-new],[data-vacate],[data-contract],[data-showimg],[data-hideimg],[data-askkey],[data-dupok],[data-dupcancel],[data-fullpay],[data-nopay]');
+  var t=e.target.closest('[data-act],[data-phone],[data-pay],[data-saved],[data-close],[data-edit],[data-save],[data-add],[data-addsave],[data-new],[data-vacate],[data-contract],[data-showimg],[data-hideimg],[data-askkey],[data-dupok],[data-dupcancel],[data-fullpay],[data-nopay]');
   if(!t) return;
   if(t.dataset.dupok){
     var dg=state.dupGo; state.dup=null; state.dupGo=null;
