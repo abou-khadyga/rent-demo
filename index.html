@@ -67,6 +67,34 @@ function waPhone(p){
   if(d.length===10) return '20'+d;
   return d;
 }
+function normPhone(p){ var d=String(p||'').replace(/[^0-9]/g,''); if(d.indexOf('00')===0) d=d.slice(2); return d; }
+function phoneOwner(phone, exceptId){
+  var n=normPhone(phone); if(!n) return null;
+  var us=state.units||[];
+  for(var i=0;i<us.length;i++){
+    var x=us[i];
+    if(String(x.id)===String(exceptId)) continue;
+    if(normPhone(x.phone)===n) return x;
+  }
+  return null;
+}
+function dupCard(){
+  var d=state.dup||{};
+  return '<div class="card" style="border-color:var(--red)">'
+    + '<div style="font-weight:600;color:var(--red)">الرقم ده مسجل قبل كده</div>'
+    + '<div class="muted">الرقم '+esc(d.phone)+' مسجل على وحدة «'+esc(d.name)+'» — '+esc(d.building)+(d.tenant?' — المستأجر: '+esc(d.tenant):'')+'.</div>'
+    + '<div class="muted" style="margin-top:6px">لو ده نفس الشخص مستأجر وحدتين، تقدر تحفظه. غير كده غيّر الرقم.</div>'
+    + '<div class="acts"><button class="btn primary" data-dupok="1">احفظ برضه</button><button class="btn" data-dupcancel="1">أغيّر الرقم</button></div>'
+    + '</div>';
+}
+function dupWarn(phone, other, go){
+  state.dup={ phone:phone, name:other.name||'', building:other.building||'', tenant:other.tenant||'' };
+  state.dupGo=go;
+  var old=document.getElementById('dupwarn'); if(old) old.remove();
+  var w=document.createElement('div'); w.id='dupwarn'; w.innerHTML=dupCard();
+  app.insertBefore(w, app.firstChild);
+  try{ w.scrollIntoView({block:'center'}); }catch(e){}
+}
 function waLink(u, amount){
   var ph=waPhone(u.phone);
   if(!ph) return '';
@@ -160,6 +188,7 @@ function reportRows(){
       + '<div class="line"><span class="muted">الإيجار</span><b>'+money(rent)+' ج.م</b></div>'
       + '<div class="line"><span class="muted">دفع</span><b>'+money(paid)+' ج.م</b></div>'
       + '<div class="line"><span class="muted">فاضل</span><b style="color:'+(rem>0?'var(--red)':'var(--teal)')+'">'+money(rem)+' ج.م</b></div>'
+      + ((rem>0 && u.phone)?('<div class="acts"><a class="btn wa" href="'+esc(waLink(u,rem))+'" target="_blank" rel="noopener noreferrer">رسالة واتساب</a></div>'):'')
       + '</div>';
   });
   return html;
@@ -174,18 +203,21 @@ function unitCard(u){
   var paid=Number(u.paid)||0, rent=Number(u.rent)||0, on = u.status==='مأجورة';
   var pill = !on ? '<span class="pill">فاضية</span>' : (paid>=rent ? '<span class="pill paid">دفع كامل</span>' : (paid>0?'<span class="pill late">دفع ناقص</span>':'<span class="pill late">لم يدفع</span>'));
   var amount = on ? Math.max(rent-paid,0) : 0;
-  var wa = waLink(u, amount||rent);
+  var wa = amount>0 ? waLink(u, amount) : '';
+  var other = u.phone ? phoneOwner(u.phone, u.id) : null;
   return '<div class="card"><div class="row"><div><div style="font-weight:600">'+esc(u.name)+'</div>'
     + '<div class="muted">'+esc(u.building)+'</div>'
     + '<div class="muted">'+esc(u.tenant||'من غير اسم')+(u.phone?' · '+esc(u.phone):'')+'</div></div>'+pill+'</div>'
     + '<div class="line" style="margin-top:6px"><span class="muted">الإيجار</span><b>'+money(rent)+' ج.م</b></div>'
     + '<div class="line"><span class="muted">مدفوع</span><b>'+money(paid)+' ج.م</b></div>'
+    + ((u.leaseFrom||u.leaseTo)?('<div class="line"><span class="muted">مدة العقد</span><b>'+esc(durText(u.leaseFrom,u.leaseTo))+'</b></div>'):'')
     + '<div class="field"><label>رقم التليفون</label><input id="p-'+esc(u.id)+'" inputmode="tel" value="'+esc(u.phone||'')+'"></div>'
+    + (other?('<div class="muted" style="color:var(--red);font-size:12px;margin-top:-6px">الرقم ده مسجل كمان على: '+esc(other.name)+' — '+esc(other.tenant||'من غير اسم')+'</div>'):'')
     + '<div class="acts">'
     + (on?'<button class="btn primary" data-pay="'+esc(u.id)+'">تسجيل الدفع</button>':'')
     + '<button class="btn" data-phone="'+esc(u.id)+'">حفظ الرقم</button>'
     + '<a class="btn" href="'+CONTRACT_URL+'" data-contract="'+esc(u.id)+'" target="_blank" rel="noopener noreferrer">عقد</a>'
-    + (wa?'<a class="btn wa" href="'+esc(wa)+'" target="_blank" rel="noopener noreferrer">واتساب</a>':'')
+    + (wa?'<a class="btn wa" href="'+esc(wa)+'" target="_blank" rel="noopener noreferrer">رسالة واتساب</a>':'')
     + '</div></div>';
 }
 function rent(){
@@ -335,12 +367,49 @@ function edit(){
 function modal(){
   if(!state.modal) return '';
   var u=(state.units||[]).filter(function(x){return x.id===state.modal;})[0]||{};
+  var mPaid=Number(u.paid)||0, mRent=Number(u.rent)||0, mRem=Math.max(mRent-mPaid,0);
+  var mWa=(mRem>0)?waLink(u,mRem):'';
   return '<div class="sheet"><div class="panel"><h3>دفعة '+esc(u.name)+' — '+esc(label(state.month))+'</h3>'
-    + '<div class="field"><label>المبلغ</label><input id="f-amount" inputmode="numeric" value="'+(u.paid?u.paid:(u.rent||''))+'"></div>'
+    + '<div class="card" style="margin:0 0 10px">'
+    + '<div class="line"><span class="muted">المستأجر</span><b>'+esc(u.tenant||'من غير اسم')+'</b></div>'
+    + '<div class="line"><span class="muted">التليفون</span><b dir="ltr">'+esc(u.phone||'مفيش رقم')+'</b></div>'
+    + '<div class="line"><span class="muted">مدة العقد</span><b>'+esc(durText(u.leaseFrom,u.leaseTo))+'</b></div>'
+    + ((u.leaseFrom||u.leaseTo)?('<div class="muted" style="font-size:12px">من '+esc(u.leaseFrom||'—')+' إلى '+esc(u.leaseTo||'—')+'</div>'):'')
+    + '<div class="line"><span class="muted">الإيجار</span><b>'+money(mRent)+' ج.م</b></div>'
+    + '<div class="line"><span class="muted">مدفوع / فاضل</span><b>'+money(mPaid)+' / '+money(mRem)+' ج.م</b></div>'
+    + '</div>'
+    + (mWa?('<a class="btn wa" style="display:block;text-align:center;margin-bottom:10px" href="'+esc(mWa)+'" target="_blank" rel="noopener noreferrer">رسالة واتساب للمطالبة بالمتأخر</a>'):'')
+    + '<div class="acts" style="margin-bottom:8px"><button class="btn" data-fullpay="1">دفع كامل</button><button class="btn" data-nopay="1">ما دفعش</button></div>'
+    + '<div class="field"><label>المدفوع للشهر ده (الإجمالي)</label><input id="f-amount" inputmode="numeric" value="'+(u.paid?u.paid:(u.rent||''))+'"></div>'
     + '<div class="field"><label>طريقة الدفع</label><select id="f-method"><option>كاش</option><option>فودافون كاش</option><option>تحويل بنكي</option></select></div>'
     + '<div class="field"><label>تاريخ الدفع</label><input id="f-date" type="date" value="'+new Date().toISOString().slice(0,10)+'"></div>'
     + '<div class="acts"><button class="btn primary" data-saved="1">حفظ</button><button class="btn" data-close="1">إلغاء</button></div>'
     + '</div></div>';
+}
+function savePhone(up, phone){
+  var body={ id:up.id, tenant:up.tenant||'', phone:phone, rent:up.rent, dueDay:up.dueDay, status:up.status };
+  if(up.leaseFrom) body.leaseFrom=up.leaseFrom;
+  if(up.leaseTo) body.leaseTo=up.leaseTo;
+  if(up.nationalId) body.nationalId=up.nationalId;
+  state.dup=null;
+  state.busy=true; state.msg=''; render();
+  call({ op:'saveUnit', m:state.month, u:body }).then(function(d){
+    state.busy=false;
+    if(!d||!d.ok){ state.err='حفظ الرقم فشل'+(d&&d.e?' ('+d.e+')':''); render(); return; }
+    state.units=d.units||state.units; state.msg='اتحفظ الرقم.'; render();
+  }).catch(function(){ state.busy=false; state.err='حفظ الرقم فشل'; render(); });
+}
+function saveUnitBody(body, mode){
+  state.dup=null;
+  state.busy=true; state.msg=''; render();
+  call({ op:'saveUnit', m:state.month, u:body }).then(function(d){
+    state.busy=false;
+    if(mode==='add'){ state.adding=false; } else { state.open=null; }
+    if(!d||!d.ok){ state.err=(mode==='add'?'الإضافة فشلت':'الحفظ فشل')+(d&&d.e?' ('+d.e+')':''); render(); return; }
+    state.units=d.units||state.units;
+    state.msg=(mode==='add'?'اتضافت الوحدة.':'اتحفظ.');
+    if(state.pendingImg){ uploadIdImage(d.savedId||body.id, body.tenant); } else { render(); }
+  }).catch(function(){ state.busy=false; state.err=(mode==='add'?'الإضافة فشلت':'الحفظ فشل'); render(); });
 }
 function val(id){ var e=document.getElementById(id); return e ? e.value : ''; }
 function render(){
@@ -380,8 +449,19 @@ app.addEventListener('change', function(e){
   });
 });
 app.addEventListener('click', function(e){
-  var t=e.target.closest('[data-act],[data-pay],[data-saved],[data-close],[data-edit],[data-save],[data-add],[data-addsave],[data-new],[data-vacate],[data-contract],[data-showimg],[data-hideimg],[data-askkey]');
+  var t=e.target.closest('[data-act],[data-phone],[data-pay],[data-saved],[data-close],[data-edit],[data-save],[data-add],[data-addsave],[data-new],[data-vacate],[data-contract],[data-showimg],[data-hideimg],[data-askkey],[data-dupok],[data-dupcancel],[data-fullpay],[data-nopay]');
   if(!t) return;
+  if(t.dataset.dupok){
+    var dg=state.dupGo; state.dup=null; state.dupGo=null;
+    var dw=document.getElementById('dupwarn'); if(dw) dw.remove();
+    if(dg) dg();
+    return;
+  }
+  if(t.dataset.dupcancel){
+    state.dup=null; state.dupGo=null;
+    var dw2=document.getElementById('dupwarn'); if(dw2) dw2.remove();
+    return;
+  }
   if(t.dataset.act==='rent'){ state.view='rent'; state.msg=''; load(); return; }
   if(t.dataset.act==='reports'){ state.view='reports'; state.msg=''; load(); return; }
   if(t.dataset.act==='edit'){ state.view='edit'; state.msg=''; state.open=null; load(); return; }
@@ -396,16 +476,19 @@ app.addEventListener('click', function(e){
   if(t.dataset.phone){
     var up=(state.units||[]).filter(function(x){return x.id===t.dataset.phone;})[0]||{};
     var pv=document.getElementById('p-'+up.id);
-    var body={ id:up.id, tenant:up.tenant||'', phone:(pv?pv.value:''), rent:up.rent, dueDay:up.dueDay, status:up.status };
-    state.busy=true; state.msg=''; render();
-    call({ op:'saveUnit', m:state.month, u:body }).then(function(d){
-      state.busy=false;
-      if(!d||!d.ok){ state.err='حفظ الرقم فشل'; render(); return; }
-      state.units=d.units||state.units; state.msg='اتحفظ الرقم.'; render();
-    }).catch(function(){ state.busy=false; state.err='حفظ الرقم فشل'; render(); });
+    var np=(pv?pv.value:'').trim();
+    var dupOther=phoneOwner(np, up.id);
+    if(dupOther){ dupWarn(np, dupOther, function(){ savePhone(up, np); }); return; }
+    savePhone(up, np);
     return;
   }
   if(t.dataset.askkey){ askKey(); return; }
+  if(t.dataset.fullpay||t.dataset.nopay){
+    var mu=(state.units||[]).filter(function(x){return x.id===state.modal;})[0]||{};
+    var fa=document.getElementById('f-amount');
+    if(fa) fa.value = t.dataset.fullpay ? String(Number(mu.rent)||0) : '0';
+    return;
+  }
   if(t.dataset.showimg){
     var sid=t.dataset.showimg;
     state.err='';
@@ -446,13 +529,9 @@ app.addEventListener('click', function(e){
     var alf=leaseFields('a');
     av.leaseFrom=alf.leaseFrom; av.leaseTo=alf.leaseTo; av.nationalId=alf.nationalId;
     if(!av.name){ state.err='اكتب اسم الوحدة'; render(); return; }
-    state.busy=true; state.msg=''; render();
-    call({ op:'saveUnit', m:state.month, u:av }).then(function(d){
-      state.busy=false; state.adding=false;
-      if(!d||!d.ok){ state.err='الإضافة فشلت'; render(); return; }
-      state.units=d.units||state.units; state.msg='اتضافت الوحدة.';
-      if(state.pendingImg){ uploadIdImage(d.savedId||'', av.tenant); } else { render(); }
-    }).catch(function(){ state.busy=false; state.err='الإضافة فشلت'; render(); });
+    var dupA=phoneOwner(av.phone, null);
+    if(dupA){ dupWarn(av.phone, dupA, function(){ saveUnitBody(av,'add'); }); return; }
+    saveUnitBody(av,'add');
     return;
   }
   if(t.dataset.save){
@@ -463,13 +542,9 @@ app.addEventListener('click', function(e){
       : { id:u2.id, building:val('e-building'), name:val('e-name'), tenant:val('e-tenant'), phone:val('e-phone'), rent:val('e-rent'), dueDay:val('e-due'), status:val('e-status') };
     var slf=leaseFields(isNew?'n':'e');
     body.leaseFrom=slf.leaseFrom; body.leaseTo=slf.leaseTo; body.nationalId=slf.nationalId;
-    state.busy=true; state.msg=''; render();
-    call({ op:'saveUnit', m:state.month, u:body }).then(function(d){
-      state.busy=false; state.open=null;
-      if(!d||!d.ok){ state.err='الحفظ فشل'; render(); return; }
-      state.units=d.units||state.units; state.msg='اتحفظ.';
-      if(state.pendingImg){ uploadIdImage(d.savedId||body.id, body.tenant); } else { render(); }
-    }).catch(function(){ state.busy=false; state.err='الحفظ فشل'; render(); });
+    var dupB=phoneOwner(body.phone, u2.id);
+    if(dupB){ dupWarn(body.phone, dupB, function(){ saveUnitBody(body,'edit'); }); return; }
+    saveUnitBody(body,'edit');
     return;
   }
 });
@@ -477,4 +552,3 @@ load();
 </script>
 </body>
 </html>
-
