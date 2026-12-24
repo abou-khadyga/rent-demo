@@ -67,7 +67,8 @@ function waPhone(p){
   if(d.length===10) return '20'+d;
   return d;
 }
-function normPhone(p){ var d=String(p||'').replace(/[^0-9]/g,''); if(d.indexOf('00')===0) d=d.slice(2); return d; }
+function normPhone(p){ var d=String(p||'').replace(/[^0-9]/g,''); if(d.indexOf('00')===0) d=d.slice(2); if(d.length===12&&d.indexOf('20')===0) d='0'+d.slice(2); if(d.length===10&&d.charAt(0)==='1') d='0'+d; return d; }
+function telText(p){ var d=normPhone(p); return d||String(p||''); }
 function phoneOwner(phone, exceptId){
   var n=normPhone(phone); if(!n) return null;
   var us=state.units||[];
@@ -108,7 +109,7 @@ function handoffPayload(u){
   return { v:1, ts:Date.now(),
     type: String(u.name||'').indexOf('محل')===0 ? 'shop' : 'flat',
     tenant: u.tenant||'', unit: u.name||'', building: u.building||'',
-    rent: Number(u.rent)||0, day: Number(u.dueDay)||1, phone: u.phone||'',
+    rent: Number(u.rent)||0, day: Number(u.dueDay)||1, phone: normPhone(u.phone),
     fromDate: u.leaseFrom||'', toDate: u.leaseTo||'', nationalId: u.nationalId||'' };
 }
 function unitById(id){
@@ -207,11 +208,11 @@ function unitCard(u){
   var other = u.phone ? phoneOwner(u.phone, u.id) : null;
   return '<div class="card"><div class="row"><div><div style="font-weight:600">'+esc(u.name)+'</div>'
     + '<div class="muted">'+esc(u.building)+'</div>'
-    + '<div class="muted">'+esc(u.tenant||'من غير اسم')+(u.phone?' · '+esc(u.phone):'')+'</div></div>'+pill+'</div>'
+    + '<div class="muted">'+esc(u.tenant||'من غير اسم')+(u.phone?' · '+esc(telText(u.phone)):'')+'</div></div>'+pill+'</div>'
     + '<div class="line" style="margin-top:6px"><span class="muted">الإيجار</span><b>'+money(rent)+' ج.م</b></div>'
     + '<div class="line"><span class="muted">مدفوع</span><b>'+money(paid)+' ج.م</b></div>'
     + ((u.leaseFrom||u.leaseTo)?('<div class="line"><span class="muted">مدة العقد</span><b>'+esc(durText(u.leaseFrom,u.leaseTo))+'</b></div>'):'')
-    + '<div class="field"><label>رقم التليفون</label><input id="p-'+esc(u.id)+'" inputmode="tel" value="'+esc(u.phone||'')+'"></div>'
+    + '<div class="field"><label>رقم التليفون</label><input id="p-'+esc(u.id)+'" inputmode="tel" value="'+esc(telText(u.phone))+'"></div>'
     + (other?('<div class="muted" style="color:var(--red);font-size:12px;margin-top:-6px">الرقم ده مسجل كمان على: '+esc(other.name)+' — '+esc(other.tenant||'من غير اسم')+'</div>'):'')
     + '<div class="acts">'
     + (on?'<button class="btn primary" data-pay="'+esc(u.id)+'">تسجيل الدفع</button>':'')
@@ -296,7 +297,7 @@ function unitFields(u, pfx){
   return '<div class="field"><label>العمارة</label><input id="'+pfx+'-building" value="'+esc(u.building||'')+'"></div>'
     + '<div class="field"><label>اسم الوحدة</label><input id="'+pfx+'-name" value="'+esc(u.name||'')+'"></div>'
     + '<div class="field"><label>اسم المستأجر</label><input id="'+pfx+'-tenant" value="'+esc(u.tenant||'')+'"></div>'
-    + '<div class="field"><label>رقم التليفون</label><input id="'+pfx+'-phone" inputmode="tel" value="'+esc(u.phone||'')+'"></div>'
+    + '<div class="field"><label>رقم التليفون</label><input id="'+pfx+'-phone" inputmode="tel" value="'+esc(telText(u.phone))+'"></div>'
     + '<div class="field"><label>الإيجار</label><input id="'+pfx+'-rent" inputmode="numeric" value="'+(Number(u.rent)||0)+'"></div>'
     + '<div class="field"><label>يوم الاستحقاق</label><input id="'+pfx+'-due" inputmode="numeric" value="'+(Number(u.dueDay)||1)+'"></div>'
     + '<div class="two"><div class="field"><label>بداية الإيجار</label><input type="date" id="'+pfx+'-leaseFrom" value="'+esc(u.leaseFrom||'')+'"></div>'
@@ -317,7 +318,7 @@ function editCard(u){
     + '<div class="muted">'+esc(u.building)+'</div></div>'
     + (on?'<span class="pill paid">مأجورة</span>':'<span class="pill">فاضية</span>')+'</div>';
   if (!isOpen) {
-    html += '<div class="muted">'+esc(u.tenant||'من غير اسم')+(u.phone?' · '+esc(u.phone):'')+'</div>'
+    html += '<div class="muted">'+esc(u.tenant||'من غير اسم')+(u.phone?' · '+esc(telText(u.phone)):'')+'</div>'
       + '<div class="line"><span class="muted">الإيجار</span><b>'+money(u.rent)+' ج.م</b></div>'
       + '<div class="line"><span class="muted">المدة</span><b>'+esc(durText(u.leaseFrom,u.leaseTo))+'</b></div>'
       + (u.leaseFrom?'<div class="muted">من '+esc(u.leaseFrom)+' إلى '+esc(u.leaseTo)+'</div>':'')
@@ -372,7 +373,7 @@ function modal(){
   return '<div class="sheet"><div class="panel"><h3>دفعة '+esc(u.name)+' — '+esc(label(state.month))+'</h3>'
     + '<div class="card" style="margin:0 0 10px">'
     + '<div class="line"><span class="muted">المستأجر</span><b>'+esc(u.tenant||'من غير اسم')+'</b></div>'
-    + '<div class="line"><span class="muted">التليفون</span><b dir="ltr">'+esc(u.phone||'مفيش رقم')+'</b></div>'
+    + '<div class="line"><span class="muted">التليفون</span><b dir="ltr">'+esc(telText(u.phone)||'مفيش رقم')+'</b></div>'
     + '<div class="line"><span class="muted">مدة العقد</span><b>'+esc(durText(u.leaseFrom,u.leaseTo))+'</b></div>'
     + ((u.leaseFrom||u.leaseTo)?('<div class="muted" style="font-size:12px">من '+esc(u.leaseFrom||'—')+' إلى '+esc(u.leaseTo||'—')+'</div>'):'')
     + '<div class="line"><span class="muted">الإيجار</span><b>'+money(mRent)+' ج.م</b></div>'
@@ -387,7 +388,7 @@ function modal(){
     + '</div></div>';
 }
 function savePhone(up, phone){
-  var body={ id:up.id, tenant:up.tenant||'', phone:phone, rent:up.rent, dueDay:up.dueDay, status:up.status };
+  var body={ id:up.id, tenant:up.tenant||'', phone:normPhone(phone), rent:up.rent, dueDay:up.dueDay, status:up.status };
   if(up.leaseFrom) body.leaseFrom=up.leaseFrom;
   if(up.leaseTo) body.leaseTo=up.leaseTo;
   if(up.nationalId) body.nationalId=up.nationalId;
@@ -478,7 +479,7 @@ app.addEventListener('click', function(e){
     var pv=document.getElementById('p-'+up.id);
     var np=(pv?pv.value:'').trim();
     var dupOther=phoneOwner(np, up.id);
-    if(dupOther){ dupWarn(np, dupOther, function(){ savePhone(up, np); }); return; }
+    if(dupOther){ dupWarn(normPhone(np), dupOther, function(){ savePhone(up, np); }); return; }
     savePhone(up, np);
     return;
   }
@@ -525,12 +526,12 @@ app.addEventListener('click', function(e){
     return;
   }
   if(t.dataset.addsave){
-    var av={ building:val('a-building'), name:val('a-name'), tenant:val('a-tenant'), phone:val('a-phone'), rent:val('a-rent'), dueDay:val('a-due'), status:val('a-status') };
+    var av={ building:val('a-building'), name:val('a-name'), tenant:val('a-tenant'), phone:normPhone(val('a-phone')), rent:val('a-rent'), dueDay:val('a-due'), status:val('a-status') };
     var alf=leaseFields('a');
     av.leaseFrom=alf.leaseFrom; av.leaseTo=alf.leaseTo; av.nationalId=alf.nationalId;
     if(!av.name){ state.err='اكتب اسم الوحدة'; render(); return; }
     var dupA=phoneOwner(av.phone, null);
-    if(dupA){ dupWarn(av.phone, dupA, function(){ saveUnitBody(av,'add'); }); return; }
+    if(dupA){ dupWarn(normPhone(av.phone), dupA, function(){ saveUnitBody(av,'add'); }); return; }
     saveUnitBody(av,'add');
     return;
   }
@@ -538,12 +539,12 @@ app.addEventListener('click', function(e){
     var u2=(state.units||[]).filter(function(x){return x.id===t.dataset.save;})[0]||{};
     var isNew = t.dataset.mode==='new';
     var body = isNew
-      ? { id:u2.id, building:u2.building, name:u2.name, tenant:val('n-tenant'), phone:val('n-phone'), rent:val('n-rent'), dueDay:val('n-due'), status:'مأجورة' }
-      : { id:u2.id, building:val('e-building'), name:val('e-name'), tenant:val('e-tenant'), phone:val('e-phone'), rent:val('e-rent'), dueDay:val('e-due'), status:val('e-status') };
+      ? { id:u2.id, building:u2.building, name:u2.name, tenant:val('n-tenant'), phone:normPhone(val('n-phone')), rent:val('n-rent'), dueDay:val('n-due'), status:'مأجورة' }
+      : { id:u2.id, building:val('e-building'), name:val('e-name'), tenant:val('e-tenant'), phone:normPhone(val('e-phone')), rent:val('e-rent'), dueDay:val('e-due'), status:val('e-status') };
     var slf=leaseFields(isNew?'n':'e');
     body.leaseFrom=slf.leaseFrom; body.leaseTo=slf.leaseTo; body.nationalId=slf.nationalId;
     var dupB=phoneOwner(body.phone, u2.id);
-    if(dupB){ dupWarn(body.phone, dupB, function(){ saveUnitBody(body,'edit'); }); return; }
+    if(dupB){ dupWarn(normPhone(body.phone), dupB, function(){ saveUnitBody(body,'edit'); }); return; }
     saveUnitBody(body,'edit');
     return;
   }
